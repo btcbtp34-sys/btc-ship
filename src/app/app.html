@@ -1,0 +1,41 @@
+<aside>
+  <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 14V8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6"/><path d="M3 15h26l-3.4 8.2A4.5 4.5 0 0 1 21.4 26H10.6a4.5 4.5 0 0 1-4.2-2.8z"/></svg>{{ product }}</p>
+  <nav aria-label="Bölümler">
+    @for (p of pages; track p.id) {
+      <button [class.on]="store.page() === p.id" [attr.aria-current]="store.page() === p.id ? 'page' : null" (click)="open(p.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="p.icon"/></svg>{{ p.title }}</button>
+    }
+  </nav>
+  <div class="status">
+    <p>{{ store.vessel().name }}</p>
+    <p>{{ store.plan().planned | num:0 }} / {{ store.total() | num:0 }} t</p>
+    <div class="meter"><span [style.width.%]="store.coverage()"></span></div>
+  </div>
+</aside>
+<main>
+  <header class="top">
+    <div>
+      <h1>{{ title() }}</h1>
+      <div class="vessel">
+        <select aria-label="Gemi" [ngModel]="store.active()" (ngModelChange)="store.setVessel($event)">
+          @for (v of store.vessels(); track $index) { <option [ngValue]="$index">{{ v.name }}</option> }
+        </select>
+        <span>Sefer {{ store.voyage().number }}</span>
+      </div>
+    </div>
+    <ol class="route" aria-label="Rota">
+      <li><i></i>{{ store.voyage().loadPort }}</li>
+      @for (p of store.ports(); track p.id) { <li><i [style.background]="store.portColor(p.id)"></i>{{ p.name }}</li> }
+    </ol>
+    <div class="acts">
+      <button class="btn" (click)="print()">Yazdır</button>
+      <button class="btn primary" (click)="store.exportCsv()">Excel'e aktar</button>
+    </div>
+  </header>
+  @switch (store.page()) {
+    @case ('plan') { <app-plan-page/> }
+    @case ('yuk') { <app-cargo-page/> }
+    @case ('sefer') { <app-voyage-page/> }
+    @case ('gemi') { <app-vessel-page/> }
+    @case ('filo') { <app-fleet-page/> }
+  }
+</main>
