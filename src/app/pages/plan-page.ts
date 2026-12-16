@@ -1,15 +1,16 @@
 import { Component, inject } from '@angular/core';
 import { NumPipe } from '../core/format';
 import { PlanStore } from '../core/plan-store';
-import { HullDrawing } from '../drawing/hull-drawing';
 import { SectionDrawing } from '../drawing/section-drawing';
+import { DrawingSwitch, ShipView } from '../drawing/ship-view';
 
 @Component({
   selector: 'app-plan-page',
-  imports: [HullDrawing, SectionDrawing, NumPipe],
+  imports: [DrawingSwitch, ShipView, SectionDrawing, NumPipe],
   template: `
-  <div class="stage">
-    <app-hull [plan]="store.plan()" [name]="store.vessel().name" [selected]="store.activeNo()" (pick)="store.select($event)"/>
+  <div class="stage-wrap">
+    <app-drawing-switch/>
+    <app-ship-view [plan]="store.plan()" [name]="store.vessel().name" [selected]="store.activeNo()" (pick)="store.select($event)"/>
   </div>
 
   <section class="load" aria-label="Yük özeti">

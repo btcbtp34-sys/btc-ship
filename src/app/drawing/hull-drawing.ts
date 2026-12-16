@@ -32,7 +32,7 @@ const W = 1200, MARGIN = 14, AFT = 14, FORE = 11, HOLD_GAP = 1.8, DOUBLE_BOTTOM 
       <text [attr.x]="h.x + h.w / 2" [attr.y]="h.y - 13" text-anchor="middle" class="hold-name" [class.big]="compact()">{{ h.name }}</text>
     }
     @for (s of g().segs; track s.seg.no) {
-      <g class="seg" [class.dim]="!compact() && selected() !== null && selected() !== s.seg.no" [attr.fill]="color(s.seg)" (click)="pick.emit(s.seg)">
+      <g class="seg" [attr.data-no]="s.seg.no" [class.dim]=" selected() !== null && selected() !== s.seg.no" [attr.fill]="color(s.seg)" (click)="pick.emit(s.seg)">
         @for (u of s.side; track $index) {
           <rect [attr.x]="u.x" [attr.y]="u.y" [attr.width]="u.w" [attr.height]="u.h" [attr.rx]="u.r" stroke="#fff" stroke-width=".7"/>
         }
@@ -54,7 +54,7 @@ const W = 1200, MARGIN = 14, AFT = 14, FORE = 11, HOLD_GAP = 1.8, DOUBLE_BOTTOM 
             <rect [attr.x]="u.x" [attr.y]="u.y" [attr.width]="u.w" [attr.height]="u.h" [attr.rx]="u.r" stroke="#fff" stroke-width=".7"/>
           }
         </g>
-        <g class="tag" role="button" tabindex="0" [class.on]="selected() === s.seg.no"
+        <g class="tag" [attr.data-no]="s.seg.no" role="button" tabindex="0" [class.on]="selected() === s.seg.no"
            [attr.aria-label]="s.seg.no + ' numaralı blok: ' + s.seg.label" [attr.aria-pressed]="selected() === s.seg.no"
            (click)="pick.emit(s.seg)" (keydown.enter)="pick.emit(s.seg)" (keydown.space)="pick.emit(s.seg); $event.preventDefault()">
           <path [attr.d]="s.bracket" [attr.stroke]="color(s.seg)" stroke-width="2" fill="none"/>

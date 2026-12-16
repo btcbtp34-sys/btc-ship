@@ -11,6 +11,8 @@ const PORT_COLORS = ['#2667a8', '#b36200', '#81489a', '#16786f', '#b53a63', '#5d
 export class PlanStore {
   readonly today = new Date().toLocaleDateString('tr-TR');
   readonly page = signal<Page>('plan');
+  readonly drawing = signal<'2B' | '3B'>('3B');
+  readonly no3d = signal(false);
   readonly selectedNo = signal(1);
   private readonly state = signal({
     voyage: VOYAGE, ports: PORTS, operation: OPERATION, cargo: CARGO, vessels: VESSELS, active: 0,

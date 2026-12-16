@@ -2,13 +2,16 @@ import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Hold } from '../core/models';
 import { PlanStore } from '../core/plan-store';
-import { HullDrawing } from '../drawing/hull-drawing';
+import { DrawingSwitch, ShipView } from '../drawing/ship-view';
 
 @Component({
   selector: 'app-vessel-page',
-  imports: [FormsModule, HullDrawing],
+  imports: [FormsModule, DrawingSwitch, ShipView],
   template: `
-  <div class="stage slim"><app-hull [plan]="store.plan()" [name]="store.vessel().name" [compact]="true"/></div>
+  <div class="stage-wrap">
+    <app-drawing-switch/>
+    <app-ship-view [plan]="store.plan()" [name]="store.vessel().name" [compact]="true"/>
+  </div>
   <section class="after-stage">
     <p class="lead">Ambarlar ve bölümler kıçtan başa doğru sıralıdır. Perde ve kiriş gibi yük konulamayan yerleri kapalı bölge olarak girin. Ölçü değiştikçe çizim ve plan yenilenir.</p>
     <div class="fields"><label>Gemi adı<input [(ngModel)]="store.vessel().name" (ngModelChange)="store.touch()"></label></div>
