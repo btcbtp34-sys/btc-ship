@@ -8,8 +8,14 @@ import { HullScene, ViewName } from './hull-scene';
 @Component({
   selector: 'app-hull-3d',
   template: `
-  <div #host class="view3d" [class.low]="low()" [attr.aria-busy]="loading()">
+  <div #host class="view3d" [class.low]="low()" [class.night]="store.night()" [attr.aria-busy]="loading()">
       <p class="view3d-help">Sürükleyerek döndürün, tekerlekle yakınlaştırın, bilgi için numaraya tıklayın</p>
+      <button class="btn small view3d-light" (click)="store.night.set(!store.night())">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          @if (store.night()) { <circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/> }
+          @else { <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/> }
+        </svg>{{ store.night() ? 'Gündüz' : 'Gece' }}
+      </button>
       <div class="view3d-bar">
         @for (v of views; track v.id) { <button class="btn small" (click)="scene?.show(v.id)">{{ v.title }}</button> }
         <button class="btn small" aria-label="Yakınlaştır" (click)="scene?.zoom(0.8)">+</button>
@@ -24,7 +30,7 @@ import { HullScene, ViewName } from './hull-scene';
   </div>`,
 })
 export class Hull3d {
-  private readonly store = inject(PlanStore);
+  readonly store = inject(PlanStore);
   readonly plan = input.required<StowagePlan>();
   readonly name = input('');
   readonly selected = input<number | null>(null);
@@ -70,6 +76,10 @@ export class Hull3d {
       this.plan(); this.name(); this.store.voyage();
       const no = this.selected();
       if (this.ready()) zone.runOutsideAngular(() => this.scene!.select(no));
+    });
+    effect(() => {
+      const night = this.store.night();
+      if (this.ready()) zone.runOutsideAngular(() => this.scene!.night = night);
     });
     inject(DestroyRef).onDestroy(() => { alive = false; this.scene?.close(); });
   }

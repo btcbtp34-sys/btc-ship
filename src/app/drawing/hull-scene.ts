@@ -1,5 +1,5 @@
 import {
-  HalfFloatType, NeutralToneMapping, WebGLRenderTarget, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide,
+  AdditiveBlending, HalfFloatType, NeutralToneMapping, PointLight, Points, PointsMaterial, WebGLRenderTarget, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide,
   ExtrudeGeometry, Float32BufferAttribute, Fog, FrontSide, Group, HemisphereLight, InstancedMesh, Line, LineBasicMaterial, Material,
   Matrix4, Mesh, MeshStandardMaterial, Object3D, PCFShadowMap, Path, PerspectiveCamera, Plane, Raycaster, ReplaceStencilOp, Scene, Shape,
   ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
@@ -10,10 +10,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Segment, StowagePlan } from '../core/models';
 import { NEST, rowFill } from '../core/stowage-engine';
 import { StudioLight, studioLight } from './studio-light';
-import { HORIZON, HULL_STENCIL, Ocean } from './ocean';
+import { HULL_STENCIL, Ocean } from './ocean';
 
 const AFT = 14, FORE = 13, HOLD_GAP = 1.8, DOUBLE_BOTTOM = 1.3, COIL_CORE = 0.38;
 const GREEN = '#2f5d53', RED = '#b4523f', INK = '#17211e', LABELS = 1;
+const WARM = '#ffc980', DAYLIGHT = new Color('#fffaf0'), MOONLIGHT = new Color('#9dbbec');
 
 export type ViewName = 'genel' | 'yan' | 'ust' | 'bas';
 interface Tween { from: Vector3; to: Vector3; look: Vector3; lookTo: Vector3; start: number; }
@@ -33,6 +34,13 @@ export class HullScene {
   private readonly controls: OrbitControls;
   private readonly env: Texture;
   private readonly sun = new DirectionalLight('#fffaf0', 2);
+  private readonly sky = new HemisphereLight('#ffffff', '#9fc4c2', 0.5);
+  /** Ambarları aydınlatan projektörler. Sayıları sabittir ve gündüz de sahnededir, yoksa programlar yeniden derlenir. */
+  private readonly floods = [0, 1, 2].map(() => new PointLight('#ffe2b8', 0, 70));
+  /** Gece yanan malzemeler: k 0 (gündüz) ile 1 (gece) arasındadır. */
+  private lamps: ((k: number) => void)[] = [];
+  private dusk = 0;
+  private duskTo = 0;
   private readonly resize: ResizeObserver;
   private ship = new Group();
   private pickables: Object3D[] = [];
@@ -83,12 +91,12 @@ export class HullScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false; // Yük yalnızca plan değişince değişir
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.setClearColor(HORIZON);
+    this.renderer.setClearColor(this.ocean.horizon);
 
     this.env = studioLight(light);
     this.scene.environment = this.env;
     this.scene.environmentIntensity = 0.4;
-    this.scene.add(new HemisphereLight('#ffffff', '#9fc4c2', 0.5), this.sun, this.sun.target, this.ocean.sky, this.ocean.floor, this.ocean.water);
+    this.scene.add(this.sky, ...this.floods, this.sun, this.sun.target, this.ocean.sky, this.ocean.floor, this.ocean.water);
     this.camera.layers.enable(LABELS); // Numaralar suya yansımasın diye ayrı katmanda
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0004;
@@ -147,7 +155,7 @@ export class HullScene {
     const turn = ++this.turn, firstLength = this.length, old = this.ship;
     this.ready = false;
     this.scene.remove(old);
-    this.ship = new Group(); this.pickables = []; this.tags.clear(); this.cargo.clear();
+    this.ship = new Group(); this.pickables = []; this.tags.clear(); this.cargo.clear(); this.lamps = [];
     this.assemble(input, firstLength);
     await this.compile();
     if (turn === this.turn) { this.ready = true; this.lastAsk = 0; this.lastDraw = performance.now(); this.draw(); this.wake(); }
@@ -271,8 +279,23 @@ export class HullScene {
         const s = 0.58 + (side === 1 ? a - 0.5 : 0.5 - a) * span;
         return hull('aft', s, lo + height * b, side, 0.14);
       });
-      this.mesh(geometry, new MeshStandardMaterial({ map: label.texture, transparent: true, side: DoubleSide, roughness: 0.7 }));
+      const paint = new MeshStandardMaterial({ map: label.texture, emissiveMap: label.texture, emissive: '#ffffff', emissiveIntensity: 0, transparent: true, side: DoubleSide, roughness: 0.7 });
+      this.lamps.push(k => paint.emissiveIntensity = k * 0.55);
+      this.mesh(geometry, paint);
     }
+
+    // Küpeşte boyunca güverte lambaları ve seyir fenerleri: sancak (+z) yeşil, iskele kırmızı
+    const rail: P3[] = [];
+    for (const side of [1, -1] as const) {
+      for (const s of [0.25, 0.75]) rail.push(hull('aft', s, depth, side, -0.2));
+      const n = Math.round(holdsLength / 6);
+      for (let i = 0; i <= n; i++) rail.push(hull('mid', i / n, depth, side, -0.2));
+      for (const s of [0.3, 0.6]) rail.push(hull('fore', s, depth, side, -0.2));
+    }
+    this.addGlow(rail.map(([x, y, z]): P3 => [x, y + 0.7, z]), rail.map(() => WARM), 11);
+    this.addGlow([[X(8.6), depth + 7, half + 0.3], [X(8.6), depth + 7, -half - 0.3], [X(9.4), depth + 13.2, 0], [X(total - FORE * 0.55), depth + 6.6, 0], [X(0.2), depth + 2, 0]],
+      ['#2bff8a', '#ff3b30', '#ffffff', '#ffffff', '#ffffff'], 20);
+    this.floods.forEach((l, i) => l.position.set(X(AFT + holdsLength * (i + 0.5) / 3), depth + 9, 0));
 
     // Deniz, gemi gövdesinin olduğu yer boş bırakılır
     this.ocean.fit(new Path(outline(water)), water);
@@ -282,6 +305,7 @@ export class HullScene {
     });
 
     this.scene.add(this.ship);
+    this.light(this.dusk);
     this.renderer.shadowMap.needsUpdate = true;
     const reach = total * 0.62;
     this.sun.position.set(total * 0.25, total * 0.75, total * 0.42);
@@ -302,6 +326,28 @@ export class HullScene {
     this.wake();
   }
 
+  /** Gece ile gündüz arasında yumuşak geçer; sahne henüz çizilmediyse hemen değişir. */
+  set night(on: boolean) {
+    this.duskTo = on ? 1 : 0;
+    if (!this.ready || matchMedia('(prefers-reduced-motion: reduce)').matches) this.light(this.duskTo);
+    this.wake();
+  }
+
+  private light(k: number) {
+    this.dusk = k;
+    this.ocean.night = k;
+    this.renderer.setClearColor(this.ocean.horizon);
+    this.scene.fog?.color.copy(this.ocean.horizon);
+    this.scene.environmentIntensity = 0.4 - 0.33 * k;
+    this.sky.intensity = 0.5 - 0.38 * k;
+    this.sun.color.lerpColors(DAYLIGHT, MOONLIGHT, k);
+    this.sun.intensity = 2 - 1.6 * k;
+    // Lambalar hava kararmaya başladıktan sonra yanar
+    const on = Math.max(0, k * 1.6 - 0.6);
+    for (const l of this.floods) l.intensity = 440 * on;
+    for (const lamp of this.lamps) lamp(on);
+  }
+
   show(view: ViewName, animate = true) {
     this.view = view;
     const dir = { genel: [0.34, 0.6, 1], yan: [0, 0.16, 1], ust: [0, 1, 0.012], bas: [1, 0.42, 0.5] }[view] as P3;
@@ -311,7 +357,7 @@ export class HullScene {
     this.zoomLeft = 0;
     this.controls.minDistance = this.length * 0.16;
     this.controls.maxDistance = distance * 1.6;
-    this.scene.fog = new Fog(HORIZON, distance * 1.7, distance * 9);
+    this.scene.fog = new Fog(this.ocean.horizon, distance * 1.7, distance * 9);
     if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tween = { from: this.camera.position.clone(), to, look: this.controls.target.clone(), lookTo: this.home.clone(), start: performance.now() };
       this.wake(1200);
@@ -402,7 +448,8 @@ export class HullScene {
   }
 
   private addHouse(X: (u: number) => number, deck: number, half: number, white: Material) {
-    const glass = new MeshStandardMaterial({ color: '#26423c', roughness: 0.15, metalness: 0.5 });
+    const glass = new MeshStandardMaterial({ color: '#26423c', roughness: 0.15, metalness: 0.5, emissive: '#ffffff', emissiveMap: windowTexture(), emissiveIntensity: 0 });
+    this.lamps.push(k => glass.emissiveIntensity = k * 1.8);
     const orange = new MeshStandardMaterial({ color: '#d9702c', roughness: 0.5 });
     const funnelPaint = new MeshStandardMaterial({ color: RED, roughness: 0.5 });
     const put = (g: BufferGeometry, m: Material, x: number, y: number, z = 0) => {
@@ -423,6 +470,18 @@ export class HullScene {
     for (const side of [1, -1]) put(new CapsuleGeometry(0.72, 2.8, 6, 14).rotateZ(Math.PI / 2), orange, 5.4, 3.9, side * half * 0.86);
     const foremast = this.mesh(new CylinderGeometry(0.1, 0.18, 6.5, 10), white);
     foremast.position.set(X(this.length - FORE * 0.55), deck + 3.2, 0); foremast.castShadow = true;
+  }
+
+  /** Verilen noktalara yalnızca gece görünen ışık haleleri koyar; suya da yansırlar. */
+  private addGlow(at: P3[], colors: string[], size: number) {
+    const g = new BufferGeometry(), tone = new Color();
+    g.setAttribute('position', new Float32BufferAttribute(at.flat(), 3));
+    g.setAttribute('color', new Float32BufferAttribute(colors.flatMap(c => tone.set(c).toArray()), 3));
+    const m = new PointsMaterial({ size, map: haloTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
+    const points = new Points(g, m);
+    points.renderOrder = 5;
+    this.lamps.push(k => { m.opacity = k; points.visible = k > 0; });
+    this.ship.add(points);
   }
 
   private mesh(geometry: BufferGeometry, material: Material) {
@@ -462,7 +521,7 @@ export class HullScene {
   }
 
   private tick(now: number) {
-    const busy = !!this.tween || !!this.zoomLeft || performance.now() < this.busyUntil;
+    const busy = !!this.tween || this.dusk !== this.duskTo || !!this.zoomLeft || performance.now() < this.busyUntil;
     const sea = this.seaMoves && this.visible;
     // Üst üste yavaş kare gelirse (zayıf ekran kartı) deniz durur, çizim kullanılabilir kalır.
     if (sea && this.lastAsk) {
@@ -473,6 +532,10 @@ export class HullScene {
     if (busy || (sea && now - this.lastDraw > 30)) {
       if (this.tween) this.advance(this.tween);
       if (this.zoomLeft) this.stepZoom();
+      if (this.dusk !== this.duskTo) {
+        const step = Math.min(0.05, (now - this.lastDraw) / 1000) / 1.1;
+        this.light(this.duskTo > this.dusk ? Math.min(1, this.dusk + step) : Math.max(0, this.dusk - step));
+      }
       if (sea) this.ocean.time = this.seaTime += Math.min(0.1, (now - this.lastDraw) / 1000);
       this.lastDraw = now;
       this.controls.update();
@@ -506,7 +569,7 @@ function discard(ship: Group) {
   ship.traverse(o => {
     const m = o as Mesh;
     if (!(o instanceof Sprite)) m.geometry?.dispose();
-    for (const x of m.material ? [m.material].flat() : []) { (x as MeshStandardMaterial).map?.dispose(); x.dispose(); }
+    for (const x of m.material ? [m.material].flat() : []) { (x as MeshStandardMaterial).map?.dispose(); (x as MeshStandardMaterial).emissiveMap?.dispose(); x.dispose(); }
     if (o instanceof InstancedMesh) o.dispose();
   });
 }
@@ -573,6 +636,27 @@ function tagTexture(no: number, color: string, on: boolean) {
   g.fillText(String(no), 64, 68);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** Parlak çekirdekli yumuşak ışık halesi. */
+function haloTexture() {
+  const { c, g } = canvas2d(64, 64), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [at, a] of [[0, 1], [0.1, 0.95], [0.2, 0.4], [0.45, 0.1], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+}
+
+/** Üst yapının pencere şeridi: çoğu yanan, birkaçı karanlık pencere. */
+function windowTexture() {
+  const { c, g } = canvas2d(256, 32);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 256, 32);
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = i === 2 || i === 7 ? '#2a1c0c' : i % 3 ? '#ffc66e' : '#ffdda0';
+    g.fillRect(i * 25.6 + 4, 3, 17.6, 26);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 

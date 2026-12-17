@@ -13,6 +13,7 @@ export class PlanStore {
   readonly page = signal<Page>('plan');
   readonly drawing = signal<'2B' | '3B'>('3B');
   readonly no3d = signal(false);
+  readonly night = signal(false);
   readonly selectedNo = signal(1);
   private readonly state = signal({
     voyage: VOYAGE, ports: PORTS, operation: OPERATION, cargo: CARGO, vessels: VESSELS, active: 0,

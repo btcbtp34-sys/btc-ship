@@ -94,6 +94,10 @@ app-ship-view { position: relative; display: block; }
 .view3d-help { position: absolute; left: 22px; bottom: 18px; font-size: 13px; color: #fff; background: #0b3a4bb3; padding: 5px 13px; border-radius: 999px; pointer-events: none; }
 .view3d-bar { position: absolute; right: 16px; bottom: 14px; display: flex; gap: 5px; }
 
+.view3d-light { position: absolute; z-index: 1; right: 16px; top: 14px; display: flex; align-items: center; gap: 7px; padding: 7px 15px 7px 12px; }
+.view3d .view3d-light svg { width: 18px; height: 18px; min-width: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.view3d.night .view3d-load { background: #15263a; color: #ffc980; }
+
 .view3d-load { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border-radius: inherit; background: #dde9ec; color: #24705c; }
 .view3d-load > * { grid-area: 1 / 1; }
 .view3d-load img { width: 74px; }
