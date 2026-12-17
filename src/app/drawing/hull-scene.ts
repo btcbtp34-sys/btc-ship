@@ -25,6 +25,8 @@ type Region = 'aft' | 'mid' | 'fore';
 interface Host { element: HTMLElement; compact: boolean; onLost: () => void; onPick: (no: number | null) => void; onFrame: (x: number, y: number) => void; }
 /** Sayfa değişince sahne atılmaz, burada bekler: ekran kartı programları yeniden derlenmez, sonraki açılış hızlı olur. */
 const idle: HullScene[] = [], MAX_IDLE = 1;
+/** Çizim çözünürlüğünün üst sınırı. Ekran kartı yetişemezse düşer ve sayfa kapanana kadar öyle kalır. */
+let sharpness = 2;
 
 /** Planı üç boyutlu gemi olarak kurar. Birim metredir; x baş yönü, y yukarı, z enine eksendir. */
 export class HullScene {
@@ -58,7 +60,6 @@ export class HullScene {
   private readonly visibility: IntersectionObserver;
   private visible = true;
   private seaMoves = true;
-  private tooSlow = false;
   private lastDraw = 0;
   private lastAsk = 0;
   private slowFrames = 0;
@@ -125,11 +126,11 @@ export class HullScene {
     this.canvas.setAttribute('role', 'img');
     host.element.prepend(this.canvas);
     // Karşılaştırmada üç sahne birden açıktır; küçük görünümde çözünürlük bellek için düşük tutulur.
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, host.compact ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, host.compact ? 1.5 : 2, sharpness));
     const shadow = host.compact ? 1024 : 2048;
     if (this.sun.shadow.mapSize.x !== shadow) { this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.view = 'genel'; this.active = null; this.tween = null; this.zoomLeft = 0;
-    this.seaMoves = !this.tooSlow && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.seaMoves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.visible = true; this.lastAsk = 0; this.slowFrames = 0;
     this.fit();
     addEventListener('scroll', this.onScroll, { passive: true });
@@ -521,14 +522,20 @@ export class HullScene {
   }
 
   private tick(now: number) {
-    const busy = !!this.tween || this.dusk !== this.duskTo || !!this.zoomLeft || performance.now() < this.busyUntil;
+    let busy = !!this.tween || this.dusk !== this.duskTo || !!this.zoomLeft || performance.now() < this.busyUntil;
     const sea = this.seaMoves && this.visible;
-    // Üst üste yavaş kare gelirse (zayıf ekran kartı) deniz durur, çizim kullanılabilir kalır.
+    // Üst üste yavaş kare gelirse (zayıf ekran kartı) önce çözünürlük düşer; deniz ancak en düşükte de çok yavaşsa durur.
     if (sea && this.lastAsk) {
-      this.slowFrames = now - this.lastAsk > 90 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.25);
-      if (this.slowFrames > 12) { this.seaMoves = false; this.tooSlow = true; }
+      const ratio = this.renderer.getPixelRatio(), limit = ratio > 1 ? 55 : 250;
+      this.slowFrames = now - this.lastAsk > limit ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.25);
+      if (this.slowFrames > 10) {
+        this.slowFrames = 0;
+        if (ratio > 1) { sharpness = Math.max(1, ratio - 0.25); this.renderer.setPixelRatio(sharpness); this.busyUntil = performance.now() + 60; }
+        else this.seaMoves = false;
+      }
     }
     this.lastAsk = now;
+    busy ||= performance.now() < this.busyUntil; // Çözünürlük değişince tuval silinir, aynı karede yeniden çizilir
     if (busy || (sea && now - this.lastDraw > 30)) {
       if (this.tween) this.advance(this.tween);
       if (this.zoomLeft) this.stepZoom();
